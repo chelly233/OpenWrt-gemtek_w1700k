@@ -43,15 +43,14 @@ Adapted for Ethernet WAN (gdm2) on Gemtek W1700K without PON-only gating.
  static int airoha_dev_open(struct net_device *netdev)
 --- a/drivers/net/ethernet/airoha/airoha_ppe.c
 +++ b/drivers/net/ethernet/airoha/airoha_ppe.c
-@@ -4,6 +4,8 @@
-  * Author: Lorenzo Bianconi <lorenzo@kernel.org>
-  */
+@@ -6,6 +6,7 @@
  
+ #include <linux/if_bridge.h>
+ #include <linux/if_vlan.h>
 +#include <linux/if_pppox.h>
-+#include <linux/if_vlan.h>
  #include <linux/ip.h>
  #include <linux/ipv6.h>
- #include <linux/of_platform.h>
+ #include <linux/kstrtox.h>
 @@ -114,6 +116,7 @@
  		struct airoha_gdm_dev *d = port->devs[i];
  		struct net_device *netdev;
