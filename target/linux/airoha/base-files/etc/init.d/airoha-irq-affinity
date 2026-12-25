@@ -3,27 +3,67 @@
 # Packet steering reads the IRQ placement at START=25.
 START=24
 
-start() {
-	local irq bank cpu first targets
-	[ "$(cat /sys/devices/system/cpu/cpu1/online)" = 1 ] || return 0
+apply_affinity() {
+	local targets="$1"
+	local irq cpu first=""
 
-	# The driver assigns four consecutive interrupt banks to each QDMA.
-	targets="$(awk '$NF ~ /^airoha_eth\.[0-7]$/ {
-		sub(/:$/, "", $1)
-		sub(/^airoha_eth\./, "", $NF)
-		print $1, int($NF / 4)
-	}' /proc/interrupts)"
 	[ -n "$targets" ] || return 0
 
 	# Preserve an existing split across CPUs.
-	while read -r irq bank; do
-		read -r cpu < "/proc/irq/$irq/effective_affinity_list" || return 0
-		[ "$cpu" = "${first:=$cpu}" ] || return 0
+	while read -r irq cpu; do
+		read -r cur < "/proc/irq/$irq/effective_affinity_list" || return 0
+		[ "$cur" = "${first:=$cur}" ] || return 0
 	done <<-IRQS
 	$targets
 	IRQS
 
-	echo "$targets" | while read -r irq bank; do
-		echo "$bank" > "/proc/irq/$irq/smp_affinity_list"
+	echo "$targets" | while read -r irq cpu; do
+		[ -w "/proc/irq/$irq/smp_affinity_list" ] &&
+			echo "$cpu" > "/proc/irq/$irq/smp_affinity_list"
 	done
+}
+
+start() {
+	local eth_targets wifi_targets
+
+	if [ "$(cat /sys/devices/system/cpu/cpu1/online 2>/dev/null)" = 1 ]; then
+		# The driver assigns four consecutive interrupt banks to each QDMA.
+		eth_targets="$(awk '{
+			irq = $1
+			sub(/:$/, "", irq)
+			if (irq !~ /^[0-9]+$/)
+				next
+			n = split($NF, names, /,/)
+			for (i = 1; i <= n; i++) {
+				if (names[i] ~ /^airoha_eth\.[0-7]$/) {
+					sub(/^airoha_eth\./, "", names[i])
+					print irq, int(names[i] / 4)
+					break
+				}
+			}
+		}' /proc/interrupts)"
+		apply_affinity "$eth_targets"
+	fi
+
+	# Spread NPU WLAN RX and MT7996 HIF IRQs onto CPU 2 and CPU 3.
+	if [ "$(cat /sys/devices/system/cpu/cpu2/online 2>/dev/null)" = 1 ] &&
+	   [ "$(cat /sys/devices/system/cpu/cpu3/online 2>/dev/null)" = 1 ]; then
+		wifi_targets="$(awk '{
+			irq = $1
+			sub(/:$/, "", irq)
+			if (irq !~ /^[0-9]+$/)
+				next
+			n = split($NF, names, /,/)
+			for (i = 1; i <= n; i++) {
+				if (names[i] == "mt76-npu.0" || names[i] == "mt7996e") {
+					print irq, 2
+					break
+				} else if (names[i] == "mt76-npu.1" || names[i] == "mt7996e-hif") {
+					print irq, 3
+					break
+				}
+			}
+		}' /proc/interrupts)"
+		apply_affinity "$wifi_targets"
+	fi
 }

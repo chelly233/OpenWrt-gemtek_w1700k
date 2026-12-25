@@ -15,10 +15,16 @@ than MT7996_TOKEN_SKB_TIMEOUT, completing the skb so mac80211 releases
 the pending airtime. Frames tracked in wcid->pktid are left to the
 existing txs/timeout path.
 
+Respect txwi->mgmt_counted (from 9999-36) when reclaiming PSD tokens
+so already-expired management frames do not decrement mgmt_tx_pending
+a second time and underflow it to -1. Run the global IDR sweep only on
+the first band at the 500 ms mac_work interval (2 Hz instead of 30 Hz)
+to reduce token_lock contention on the TX hot path.
+
 ---
 --- a/mt76.h
 +++ b/mt76.h
-@@ -2272,6 +2272,8 @@
+@@ -2355,6 +2355,8 @@
  
  struct mt76_txwi_cache *
  mt76_token_release(struct mt76_dev *dev, int token, bool *wake);
@@ -29,7 +35,7 @@ existing txs/timeout path.
  struct mt76_txwi_cache *mt76_rx_token_release(struct mt76_dev *dev, int token);
 --- a/mt7996/mac.c
 +++ b/mt7996/mac.c
-@@ -3443,6 +3443,36 @@
+@@ -3606,10 +3606,41 @@
  	mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_AIR_TIME);
  }
  
@@ -66,11 +72,25 @@ existing txs/timeout path.
  void mt7996_mac_work(struct work_struct *work)
  {
  	struct mt7996_phy *phy;
-@@ -3475,6 +3505,7 @@
+ 	struct mt76_phy *mphy;
++	bool check_tokens = false;
+ 
+ 	mphy = (struct mt76_phy *)container_of(work, struct mt76_phy,
+ 					       mac_work.work);
+@@ -3620,6 +3652,7 @@
+ 	mt76_update_survey(mphy);
+ 	if (++mphy->mac_work_count == 5) {
+ 		mphy->mac_work_count = 0;
++		check_tokens = mt7996_mac_work_first_band(phy);
+ 
+ 		mt7996_mac_update_stats(phy);
+ 		mt7996_mac_update_ple_stats(phy->dev);
+@@ -3637,6 +3670,8 @@
  
  	mt76_beacon_mon_check(mphy);
  	mt76_tx_status_check(mphy->dev, false);
-+	mt7996_mac_token_check(phy->dev);
++	if (check_tokens)
++		mt7996_mac_token_check(phy->dev);
  
  	ieee80211_queue_delayed_work(mphy->hw, &mphy->mac_work,
  				     MT7996_WATCHDOG_TIME);
@@ -95,10 +115,11 @@ existing txs/timeout path.
  	if (!wcid)
  		return MT_PACKET_ID_NO_ACK;
  
-@@ -1181,6 +1183,59 @@
+@@ -1211,6 +1213,61 @@
+ 	return token;
  }
- EXPORT_SYMBOL_GPL(mt76_token_release);
- 
+ EXPORT_SYMBOL_GPL(mt76_rx_token_consume);
++
 +bool mt76_tx_token_reclaim(struct mt76_dev *dev, struct list_head *list,
 +			   unsigned long timeout)
 +{
@@ -126,8 +147,10 @@ existing txs/timeout path.
 +		idr_remove(&dev->token, id);
 +		dev->token_count--;
 +
-+		if (t->qid == MT_TXQ_PSD) {
++		if (t->mgmt_counted) {
 +			struct mt76_phy *mphy = mt76_dev_phy(dev, t->phy_idx);
++
++			t->mgmt_counted = false;
 +			if (atomic_dec_and_test(&mphy->mgmt_tx_pending))
 +				wake_up(&dev->tx_wait);
 +		}
@@ -151,7 +174,6 @@ existing txs/timeout path.
 +	return wake;
 +}
 +EXPORT_SYMBOL_GPL(mt76_tx_token_reclaim);
-+
+ 
  struct mt76_txwi_cache *
- mt76_rx_token_release(struct mt76_dev *dev, int token)
- {
+ mt76_token_release(struct mt76_dev *dev, int token, bool *wake)

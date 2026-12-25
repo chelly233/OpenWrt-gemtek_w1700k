@@ -8,7 +8,8 @@ Add a reversible module parameter. When both a 5 GHz and a 6 GHz station
 are present, refuse NPU offload for 5 GHz flows so they use the host DMA
 path, tear down and rebind hardware flow offload entries on all interfaces
 of the radio, and restore the normal path once the contention state ends.
-The bypass flag is accessed atomically.
+The bypass flag is accessed atomically and updated on station add, MLO
+link change, and station removal.
 
 The parameter is enabled by default and can be disabled with:
 
@@ -22,9 +23,9 @@ The parameter is enabled by default and can be disabled with:
  #include "mac.h"
 +#include <net/netfilter/nf_flow_table.h>
  
- int mt7996_run(struct mt7996_phy *phy)
+ static u32 mt7996_phy_rts_threshold(struct mt7996_phy *phy)
  {
-@@ -1531,6 +1532,41 @@ error_unlink:
+@@ -2279,6 +2280,41 @@ error_unlink:
  	return err;
  }
  
@@ -66,25 +67,35 @@ The parameter is enabled by default and can be disabled with:
  static int
  mt7996_mac_sta_add(struct mt7996_dev *dev, struct ieee80211_vif *vif,
  		   struct ieee80211_sta *sta)
-@@ -1553,6 +1589,8 @@ mt7996_mac_sta_add(struct mt7996_dev *de
+@@ -2307,6 +2343,9 @@ mt7996_mac_sta_add(struct mt7996_dev *dev, struct ieee80211_vif *vif,
  
  	mutex_unlock(&dev->mt76.mutex);
  
-+	mt7996_npu_bypass_check(dev);
++	if (!err)
++		mt7996_npu_bypass_check(dev);
 +
  	return err;
  }
  
-@@ -1999,6 +2037,8 @@ mt7996_mac_sta_remove(struct mt7996_dev
- 	for (i = 0; i < ARRAY_SIZE(msta->link); i++)
+@@ -3157,6 +3196,8 @@ out:
+ 	mt7996_sta_epcs_sync(dev, (struct mt7996_sta *)sta->drv_priv);
+ 	mutex_unlock(&dev->mt76.mutex);
+ 
++	mt7996_npu_bypass_check(dev);
++
+ 	return ret;
+ }
+ 
+@@ -3183,6 +3224,8 @@ mt7996_mac_sta_remove(struct mt7996_dev *dev, struct ieee80211_vif *vif,
  		mt7996_mac_sta_remove_link(dev, sta, i, true);
+ 	mt7996_sta_scs_free(dev, msta);
  	mutex_unlock(&dev->mt76.mutex);
 +
 +	mt7996_npu_bypass_check(dev);
  }
  
  static void
-@@ -3260,6 +3300,12 @@ mt7996_net_fill_forward_path(struct ieee
+@@ -4696,6 +4739,12 @@ mt7996_net_fill_forward_path(struct ieee80211_hw *hw,
  	    !mt76_npu_device_active(&dev->mt76))
  		return -ENODEV;
  
@@ -113,7 +124,7 @@ The parameter is enabled by default and can be disabled with:
  static const struct __base mt7996_reg_base[] = {
 --- a/mt7996/mt7996.h
 +++ b/mt7996/mt7996.h
-@@ -568,6 +568,8 @@ struct mt7996_dev {
+@@ -802,6 +802,8 @@ struct mt7996_dev {
  
  	dma_addr_t npu_txd_addr[2 * MT7996_NPU_TXD_SIZE];
  
@@ -122,7 +133,7 @@ The parameter is enabled by default and can be disabled with:
  	bool ibf;
  	u8 fw_debug_wm;
  	u8 fw_debug_wa;
-@@ -758,6 +760,8 @@ mt7996_sta_link_protected(struct mt7996_
+@@ -1042,6 +1044,8 @@ mt7996_sta_link_protected(struct mt7996_sta *msta, unsigned int link_id)
  	for (int __i = 0; __i < ARRAY_SIZE((dev)->radio_phy); __i++)	\
  		if (((phy) = (dev)->radio_phy[__i]) != NULL)
  

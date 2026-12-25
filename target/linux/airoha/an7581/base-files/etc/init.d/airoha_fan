@@ -9,41 +9,44 @@ START=99
 
 find_nct7802()
 {
+	local hwmon
 	for hwmon in /sys/class/hwmon/hwmon*; do
-		if [ -f "$hwmon/name" ] && [ "$(cat "$hwmon/name" 2>/dev/null)" = "nct7802" ]; then
+		if [ -r "$hwmon/name" ] && [ "$(cat "$hwmon/name" 2>/dev/null)" = "nct7802" ]; then
 			echo "$hwmon"
-			return
+			return 0
 		fi
 	done
-	echo "/sys/class/hwmon/hwmon5" # fallback
+	return 1
 }
 
-boot()
+start()
 {
+	local hwmon
+
 	case $(board_name) in
 	gemtek,w1700k-ubi|\
 	gemtek,xr1710g-ubi)
-		hwmon=$(find_nct7802)
+		hwmon=$(find_nct7802) || return 0
+		[ -w "$hwmon/pwm1_enable" ] || return 0
 
 		# Temporarily disable automatic fan control to configure curve
-		echo 1 > $hwmon/pwm1_enable
+		echo 1 > "$hwmon/pwm1_enable"
 
 		# Match trigger points from vendor firmware
-		echo 35000 > $hwmon/pwm1_auto_point1_temp
-		echo 45000 > $hwmon/pwm1_auto_point2_temp
-		echo 55000 > $hwmon/pwm1_auto_point3_temp
-		echo 65000 > $hwmon/pwm1_auto_point4_temp
-		echo 75000 > $hwmon/pwm1_auto_point5_temp
+		echo 35000 > "$hwmon/pwm1_auto_point1_temp"
+		echo 45000 > "$hwmon/pwm1_auto_point2_temp"
+		echo 55000 > "$hwmon/pwm1_auto_point3_temp"
+		echo 65000 > "$hwmon/pwm1_auto_point4_temp"
+		echo 75000 > "$hwmon/pwm1_auto_point5_temp"
 
 		# Match fan speed from vendor firmware
-		echo 54  > $hwmon/pwm1_auto_point1_pwm
-		echo 69  > $hwmon/pwm1_auto_point2_pwm
-		echo 95  > $hwmon/pwm1_auto_point3_pwm
-		echo 199 > $hwmon/pwm1_auto_point4_pwm
+		echo 54  > "$hwmon/pwm1_auto_point1_pwm"
+		echo 69  > "$hwmon/pwm1_auto_point2_pwm"
+		echo 95  > "$hwmon/pwm1_auto_point3_pwm"
+		echo 199 > "$hwmon/pwm1_auto_point4_pwm"
 
 		# Re-enable automatic fan control
-		echo 2 > $hwmon/pwm1_enable
+		echo 2 > "$hwmon/pwm1_enable"
 		;;
 	esac
 }
-
