@@ -359,7 +359,7 @@ index a00fcfc4..44c2e755 100644
  
  	ret = mt7996_init_hardware(dev);
  	if (ret)
-@@ -1962,22 +2022,29 @@ stop_hw:
+@@ -1962,21 +2022,28 @@ stop_hw:
  	return ret;
  }
  
@@ -385,7 +385,6 @@ index a00fcfc4..44c2e755 100644
 +	}
  	cancel_work_sync(&dev->dump_work);
 -	cancel_work_sync(&dev->reset_work);
- 	cancel_work_sync(&dev->init_work);
 -	dev->recovery.hw_full_reset = true;
 -	mt7996_wed_rro_work_stop(dev);
  	cancel_work_sync(&dev->rc_work);
@@ -395,7 +394,7 @@ index a00fcfc4..44c2e755 100644
  		mt76_abort_roc(phy->mt76);
  		cancel_delayed_work_sync(&phy->mt76->mac_work);
  	}
-@@ -1985,36 +2052,84 @@ void mt7996_quarantine_device(struct mt7996_dev *dev)
+@@ -1985,36 +2052,83 @@ void mt7996_quarantine_device(struct mt7996_dev *dev)
  	if (test_bit(MT76_STATE_REGISTERED, &dev->mphy.state))
  		ieee80211_stop_queues(mt76_hw(dev));
  	mt76_worker_disable(&dev->mt76.tx_worker);
@@ -447,7 +446,6 @@ index a00fcfc4..44c2e755 100644
  	cancel_work_sync(&dev->reset_work);
 -	dev->recovery.hw_full_reset = true;
 -	mt7996_wed_rro_work_stop(dev);
-+	cancel_work_sync(&dev->init_work);
  	cancel_work_sync(&dev->rc_work);
 -	err = mt7996_npu_hw_stop_teardown(dev);
 -	if (err) {
@@ -625,7 +623,7 @@ index 69d461e1..d0fd1440 100644
  	return ret;
  }
  
-@@ -2811,17 +2792,25 @@ mt7996_mac_reset_vif_iter(void *data, u8 *mac, struct ieee80211_vif *vif)
+@@ -2811,17 +2792,24 @@ mt7996_mac_reset_vif_iter(void *data, u8 *mac, struct ieee80211_vif *vif)
  static void mt7996_npu_recovery_failed(struct mt7996_dev *dev,
  				       const char *operation, int err)
  {
@@ -635,7 +633,6 @@ index 69d461e1..d0fd1440 100644
  		operation, err);
 +	mt7996_npu_pre_stop(dev);
 +	cancel_work_sync(&dev->dump_work);
-+	cancel_work_sync(&dev->init_work);
 +	cancel_work_sync(&dev->rc_work);
 +	mt76_abort_scan(&dev->mt76);
 +	mt7996_for_each_phy(dev, phy) {

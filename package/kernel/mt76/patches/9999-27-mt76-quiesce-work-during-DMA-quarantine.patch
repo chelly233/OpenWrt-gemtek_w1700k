@@ -13,7 +13,7 @@ diff --git a/mt7996/init.c b/mt7996/init.c
 index 855a6f63..a00fcfc4 100644
 --- a/mt7996/init.c
 +++ b/mt7996/init.c
-@@ -1964,12 +1964,23 @@ stop_hw:
+@@ -1964,12 +1964,22 @@ stop_hw:
  
  void mt7996_quarantine_device(struct mt7996_dev *dev)
  {
@@ -24,7 +24,6 @@ index 855a6f63..a00fcfc4 100644
 +	wake_up(&dev->mt76.mcu.wait);
  	cancel_work_sync(&dev->dump_work);
  	cancel_work_sync(&dev->reset_work);
-+	cancel_work_sync(&dev->init_work);
  	dev->recovery.hw_full_reset = true;
  	mt7996_wed_rro_work_stop(dev);
  	cancel_work_sync(&dev->rc_work);
