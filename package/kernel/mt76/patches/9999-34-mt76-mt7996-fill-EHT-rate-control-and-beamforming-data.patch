@@ -19,33 +19,6 @@ diff --git a/mt7996/mcu.c b/mt7996/mcu.c
 index 40cef45d..f5d06c9b 100644
 --- a/mt7996/mcu.c
 +++ b/mt7996/mcu.c
-@@ -3719,6 +3719,15 @@ mt7996_mcu_sta_bfer_eht(struct ieee80211_link_sta *link_sta,
- 		bf->ncol_gt_bw80 = nss_mcs;
- 		break;
- 	case IEEE80211_STA_RX_BW_320:
-+		bf->nrow_gt_bw80 =
-+			min_t(u8, EHT_PHY(CAP2_SOUNDING_DIM_160MHZ_MASK,
-+					  ve->phy_cap_info[2]),
-+			      EHT_PHY(CAP1_BEAMFORMEE_SS_160MHZ_MASK,
-+				      pe->phy_cap_info[1]));
-+		nss_mcs = u8_get_bits(eht_nss->bw._160.rx_tx_mcs9_max_nss,
-+				      IEEE80211_EHT_MCS_NSS_RX);
-+		bf->ncol_gt_bw80 = nss_mcs ? nss_mcs - 1 : 0;
-+
- 		snd_dim = EHT_PHY(CAP2_SOUNDING_DIM_320MHZ_MASK, ve->phy_cap_info[2]) +
- 			  (EHT_PHY(CAP3_SOUNDING_DIM_320MHZ_MASK,
- 				   ve->phy_cap_info[3]) << 1);
-@@ -3727,8 +3736,8 @@ mt7996_mcu_sta_bfer_eht(struct ieee80211_link_sta *link_sta,
- 				      IEEE80211_EHT_MCS_NSS_RX);
- 		nss_mcs = nss_mcs ? nss_mcs - 1 : 0;
- 
--		bf->nrow_gt_bw80 = min_t(u8, snd_dim, sts) << 4;
--		bf->ncol_gt_bw80 = nss_mcs << 4;
-+		bf->nrow_gt_bw80 |= min_t(u8, snd_dim, sts) << 4;
-+		bf->ncol_gt_bw80 |= nss_mcs << 4;
- 		break;
- 	default:
- 		break;
 @@ -4262,6 +4271,10 @@ mt7996_mcu_sta_rate_ctrl_tlv(struct sk_buff *skb, struct mt7996_dev *dev,
  			ra->af = le16_get_bits(link_sta->he_6ghz_capa.capa,
  					       IEEE80211_HE_6GHZ_CAP_MAX_AMPDU_LEN_EXP);

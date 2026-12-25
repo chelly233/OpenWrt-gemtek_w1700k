@@ -35,7 +35,7 @@ index fd96c324..07e2e6a5 100644
  		u8 i;
  
 -		if (WARN_ON_ONCE((void *)cur_info >= end))
--			return;
+-			break;
 +		if (WARN_ON_ONCE((void *)(cur_info + 1) > end))
 +			goto out;
  		/* 1'b1: new wcid pair.

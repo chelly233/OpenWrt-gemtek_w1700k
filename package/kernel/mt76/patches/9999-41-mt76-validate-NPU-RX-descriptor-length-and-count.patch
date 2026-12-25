@@ -73,7 +73,7 @@ Signed-off-by: dsanke <dsanke1997@gmail.com>
  			q->rx_head = napi_build_skb(e->buf, q->buf_size);
  			if (!q->rx_head)
  				return -ENOMEM;
-@@ -118,12 +138,26 @@ static int mt76_npu_rx_process_entry(str
+@@ -154,14 +174,25 @@ static int mt76_npu_rx_process_entry(str
  				skb_add_rx_frag(q->rx_head, nr_frags, page,
  						e->buf - page_address(page),
  						len, q->buf_size);
@@ -85,18 +85,17 @@ Signed-off-by: dsanke <dsanke1997@gmail.com>
  		q->queued--;
  	} while (--nframes > 0);
  
+ 	skb = q->rx_head;
+ 	q->rx_head = NULL;
+ 	q->pending = 0;
+ 
 +	if (unlikely(q->rx_drop)) {
 +		/* A corrupted chain must be consumed without delivering it. */
-+		dev_kfree_skb(q->rx_head);
-+		q->rx_head = NULL;
-+		q->pending = 0;
 +		q->rx_drop = false;
-+
 +		Q_WRITE(q, dma_idx, q->tail);
-+
++		spin_unlock_bh(&q->lock);
++		dev_kfree_skb(skb);
 +		return 0;
 +	}
 +
- 	dev->drv->rx_skb(dev, qid, q->rx_head, &info);
- 	mt76_rx_poll_complete(dev, qid, napi);
- 	q->rx_head = NULL;
+ 	spin_unlock_bh(&q->lock);

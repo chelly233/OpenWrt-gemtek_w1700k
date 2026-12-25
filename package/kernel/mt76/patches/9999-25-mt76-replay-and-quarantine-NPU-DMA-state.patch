@@ -504,10 +504,9 @@ index 4116093e..0641e131 100644
  	return err;
  }
 diff --git a/mt7996/pci.c b/mt7996/pci.c
-index 73944b38..1fcffd24 100644
 --- a/mt7996/pci.c
 +++ b/mt7996/pci.c
-@@ -206,10 +206,13 @@ static int mt7996_pci_probe(struct pci_dev *pdev,
+@@ -203,10 +203,13 @@
  
  free_hif2_irq:
  	npu_ret = mt7996_npu_hw_stop_teardown(dev);
@@ -522,43 +521,39 @@ index 73944b38..1fcffd24 100644
  	mt76_npu_rx_queues_deinit(mdev);
  	if (dev->hif2)
  		devm_free_irq(mdev->dev, hif2_irq, dev);
-@@ -249,13 +252,17 @@ static void mt7996_hif_shutdown(struct pci_dev *pdev)
- 
- static void mt7996_pci_remove(struct pci_dev *pdev)
- {
-+	struct mt7996_hif *hif2;
+@@ -250,12 +253,14 @@
  	struct mt76_dev *mdev;
  	struct mt7996_dev *dev;
+ 	struct device *hif2_dev;
 +	int err;
  
  	mdev = pci_get_drvdata(pdev);
  	dev = container_of(mdev, struct mt7996_dev, mt76);
--	mt7996_put_hif2(dev->hif2);
+ 	hif2_dev = dev->hif2_dev;
 -	mt7996_unregister_device(dev);
-+	hif2 = dev->hif2;
+-	put_device(hif2_dev);
 +	err = mt7996_unregister_device(dev);
 +	if (!err)
-+		mt7996_put_hif2(hif2);
++		put_device(hif2_dev);
  }
  
  static void mt7996_pci_shutdown(struct pci_dev *pdev)
-@@ -263,13 +270,17 @@ static void mt7996_pci_shutdown(struct pci_dev *pdev)
- 	struct mt76_dev *mdev = pci_get_drvdata(pdev);
+@@ -264,14 +269,16 @@
  	struct mt7996_dev *dev;
+ 	struct device *hif2_ref;
  	struct pci_dev *hif2_dev = NULL;
-+	struct mt7996_hif *hif2;
 +	int err;
  
  	dev = container_of(mdev, struct mt7996_dev, mt76);
-+	hif2 = dev->hif2;
+ 	hif2_ref = dev->hif2_dev;
  	if (dev->hif2)
  		hif2_dev = pci_dev_get(to_pci_dev(dev->hif2->dev));
  
--	mt7996_put_hif2(dev->hif2);
 -	mt7996_shutdown_device(dev);
+-	put_device(hif2_ref);
 +	err = mt7996_shutdown_device(dev);
 +	if (!err)
-+		mt7996_put_hif2(hif2);
++		put_device(hif2_ref);
  	pci_clear_master(pdev);
  
  	if (hif2_dev) {
