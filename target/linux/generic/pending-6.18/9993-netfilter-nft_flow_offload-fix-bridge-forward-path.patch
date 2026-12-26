@@ -1,0 +1,60 @@
+From: Antigravity <dev@openwrt.local>
+Subject: [PATCH] netfilter: nft_flow_offload: fix bridge forward path discovery
+
+When 706-02 introduced ctx->ieee80211 and 706-03 changed nft_dev_path_info()
+to return an error instead of clearing info->indev, nft_dev_fill_bridge_path()
+(added by 990-15) was left with two bugs:
+
+1. It left ctx.ieee80211 unset, so ieee80211_netdev_fill_forward_path() fell
+   through to the driver callback and returned DEV_PATH_MTK_WDMA instead of
+   DEV_PATH_IEEE80211.
+2. It ignored the negative return value of nft_dev_path_info(). On
+   DEV_PATH_MTK_WDMA, nft_dev_path_info() returned -1 after setting
+   info.indev = path->dev but before setting info.outdev / info.hw_outdev,
+   causing a NULL pointer dereference at info.outdev->ifindex.
+
+Set ctx.ieee80211 = true, propagate nft_dev_path_info() errors, require
+info.indev/outdev/hw_outdev to be non-NULL, and return -1 on
+NF_FLOW_TABLE_ENCAP_MAX overflow in DEV_PATH_BR_VLAN_KEEP_HW.
+
+---
+--- a/net/netfilter/nf_flow_table_path.c
++++ b/net/netfilter/nf_flow_table_path.c
+@@ -311,10 +311,8 @@
+ 				info->num_encaps--;
+ 				break;
+ 			case DEV_PATH_BR_VLAN_KEEP_HW:
+-				if (info->num_encaps >= NF_FLOW_TABLE_ENCAP_MAX) {
+-					info->indev = NULL;
+-					break;
+-				}
++				if (info->num_encaps >= NF_FLOW_TABLE_ENCAP_MAX)
++					return -1;
+ 				info->ingress_vlans |= BIT(info->num_encaps);
+ 				info->encap[info->num_encaps].id = path->bridge.vlan_id;
+ 				info->encap[info->num_encaps].proto = path->bridge.vlan_proto;
+@@ -646,7 +644,9 @@
+ 				    unsigned char *dst_ha)
+ {
+ 	struct flow_offload_tuple_rhash *th = flow->tuplehash;
+-	struct net_device_path_ctx ctx = {};
++	struct net_device_path_ctx ctx = {
++		.ieee80211 = true,
++	};
+ 	struct net_device_path_stack stack;
+ 	struct nft_forward_info info = {};
+ 	int i, j = 0;
+@@ -677,9 +677,11 @@
+ 	if (dev_fill_bridge_path(&ctx, &stack) < 0)
+ 		return -1;
+ 
+-	nft_dev_path_info(&stack, &info, dst_ha, &ft->data);
++	if (nft_dev_path_info(&stack, &info, dst_ha, &ft->data) < 0)
++		return -1;
+ 
+-	if (!info.indev || info.indev != dst_dev)
++	if (!info.indev || !info.outdev || !info.hw_outdev ||
++	    info.indev != dst_dev)
+ 		return -1;
+ 
+ 	th[!dir].tuple.iifidx = info.indev->ifindex;

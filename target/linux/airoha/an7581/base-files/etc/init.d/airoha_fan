@@ -26,6 +26,9 @@ start()
 	case $(board_name) in
 	gemtek,w1700k-ubi|\
 	gemtek,xr1710g-ubi)
+		# Defer to luci-app-airoha-fancontrol's /etc/init.d/fan when installed.
+		[ -x /etc/init.d/fan ] && [ -f /etc/config/fan ] && return 0
+
 		hwmon=$(find_nct7802) || return 0
 		[ -w "$hwmon/pwm1_enable" ] || return 0
 

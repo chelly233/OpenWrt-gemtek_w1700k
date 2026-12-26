@@ -1,0 +1,12 @@
+diff --git a/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu b/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
+--- a/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
++++ b/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
+@@ -373,7 +373,7 @@
+ 	if [ -f "$mem_cache" ]; then
+ 		regions=$(cat "$mem_cache" 2>/dev/null)
+ 	else
+-		local mem_info=$(dmesg 2>/dev/null | grep "reserved mem.*npu" | head -4)
++		local mem_info=$(dmesg 2>/dev/null | grep -E "reserved mem: 0x[0-9a-fA-F]+\.\.0x[0-9a-fA-F]+.*npu" | head -8)
+ 		if [ -n "$mem_info" ]; then
+ 			regions=$(echo "$mem_info" | awk '
+ 			BEGIN { printf "[" }

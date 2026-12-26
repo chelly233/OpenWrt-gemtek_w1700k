@@ -22,6 +22,31 @@ config_load wireless
 
 changed=0
 
+tune_wifi_device() {
+	local cfg="$1"
+	local country radio band channel
+
+	config_get country "$cfg" country
+	if [ -z "$country" ] || [ "$country" = "00" ]; then
+		uci set wireless."$cfg".country='US'
+		changed=1
+	fi
+
+	config_get radio "$cfg" radio
+	config_get band "$cfg" band
+	if [ "$radio" = "2" ] && [ -z "$band" ]; then
+		uci set wireless."$cfg".band='6g'
+		band='6g'
+		changed=1
+	fi
+
+	config_get channel "$cfg" channel
+	if [ "$band" = "6g" ] && { [ -z "$channel" ] || [ "$channel" = "auto" ]; }; then
+		uci set wireless."$cfg".channel='37'
+		changed=1
+	fi
+}
+
 tune_wifi_iface() {
 	local cfg="$1"
 	local mode
@@ -45,6 +70,7 @@ tune_wifi_iface() {
 	fi
 }
 
+config_foreach tune_wifi_device wifi-device
 config_foreach tune_wifi_iface wifi-iface
 
 [ "$changed" -eq 1 ] && uci commit wireless

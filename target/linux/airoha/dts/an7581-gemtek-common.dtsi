@@ -363,3 +363,14 @@
 	status = "okay";
 	label = "lan4";
 };
+
+&{/reserved-memory} {
+	ramoops@90f00000 {
+		compatible = "ramoops";
+		no-map;
+		reg = <0x0 0x90f00000 0x0 0x80000>;
+		record-size = <0x10000>;
+		console-size = <0x20000>;
+		pmsg-size = <0x10000>;
+	};
+};

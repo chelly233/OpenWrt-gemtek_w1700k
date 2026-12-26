@@ -1,0 +1,16 @@
+--- a/mt76.h
++++ b/mt76.h
+@@ -2116,7 +2116,12 @@ static inline bool
+ mt76_offchannel_chandef(struct mt76_phy *phy, struct ieee80211_channel *chan,
+ 			struct cfg80211_chan_def *chandef)
+ {
+-	cfg80211_chandef_create(chandef, chan, NL80211_CHAN_HT20);
++	enum nl80211_channel_type chan_type =
++		(chan->center_freq == 2484 ||
++		 (chan->flags & IEEE80211_CHAN_NO_OFDM)) ?
++		NL80211_CHAN_NO_HT : NL80211_CHAN_HT20;
++
++	cfg80211_chandef_create(chandef, chan, chan_type);
+ 	if (phy->main_chandef.chan != chan)
+ 		return true;
+ 

@@ -5,21 +5,29 @@ START=24
 
 apply_affinity() {
 	local targets="$1"
-	local irq cpu first=""
+	local irq cpu cur first="" writable=""
 
 	[ -n "$targets" ] || return 0
 
-	# Preserve an existing split across CPUs.
+	# Skip IRQs whose irqchip does not support affinity (empty effective_affinity_list),
+	# and preserve an existing split across CPUs among affinity-capable IRQs.
 	while read -r irq cpu; do
-		read -r cur < "/proc/irq/$irq/effective_affinity_list" || return 0
+		[ -n "$irq" ] || continue
+		read -r cur < "/proc/irq/$irq/effective_affinity_list" 2>/dev/null || continue
+		[ -n "$cur" ] || continue
 		[ "$cur" = "${first:=$cur}" ] || return 0
+		writable="${writable}${irq} ${cpu}
+"
 	done <<-IRQS
 	$targets
 	IRQS
 
-	echo "$targets" | while read -r irq cpu; do
+	[ -n "$writable" ] || return 0
+
+	printf '%s' "$writable" | while read -r irq cpu; do
+		[ -n "$irq" ] || continue
 		[ -w "/proc/irq/$irq/smp_affinity_list" ] &&
-			echo "$cpu" > "/proc/irq/$irq/smp_affinity_list"
+			echo "$cpu" > "/proc/irq/$irq/smp_affinity_list" 2>/dev/null || true
 	done
 }
 
